@@ -480,6 +480,31 @@ public class CompletionProvider {
                 return result;
             }
         }
+
+        if (parentNode instanceof IFunctionCallNode) {
+            IFunctionCallNode functionCallNode = (IFunctionCallNode) parentNode;
+            if (!functionCallNode.isNewExpression()) {
+                IDefinition funcDef = functionCallNode.resolveCalledExpression(project);
+                if (funcDef != null && "setStyle".equals(funcDef.getBaseName())) {
+                    int index = ASTUtils.getFunctionCallNodeArgumentIndex(functionCallNode, offsetNode, fileText,
+                            currentOffset);
+                    if (index == 0) {
+                        IExpressionNode funcCallNameNode = functionCallNode.getNameNode();
+                        if (funcCallNameNode instanceof IMemberAccessExpressionNode) {
+                            IMemberAccessExpressionNode funcCallMemberAccess = (IMemberAccessExpressionNode) funcCallNameNode;
+                            IExpressionNode leftOperandNode = funcCallMemberAccess.getLeftOperandNode();
+                            ITypeDefinition typeDef = leftOperandNode.resolveType(project);
+                            if (typeDef != null) {
+                                TypeScope typeScope = (TypeScope) typeDef.getContainedScope();
+                                addStyleMetadataToAutoComplete(typeScope, project, result);
+                                return result;
+                            }
+                        }
+                    }
+                }
+
+            }
+        }
         // new keyword types
         IFunctionCallNode newExpressionCall = null;
         IDefinition priorityNewClass = null;
@@ -2370,6 +2395,52 @@ public class CompletionProvider {
                     }
                     item.setInsertText(insertTextBuilder.toString());
                 }
+                items.add(item);
+            }
+            definition = classDefinition.resolveBaseClass(project);
+        }
+    }
+
+    private void addStyleMetadataToAutoComplete(TypeScope typeScope, ILspProject project,
+            CompletionList result) {
+        Set<String> styleNames = new HashSet<>();
+        IDefinition definition = typeScope.getDefinition();
+        List<CompletionItem> items = result.getItems();
+        while (definition instanceof IClassDefinition) {
+            IClassDefinition classDefinition = (IClassDefinition) definition;
+            IMetaTag[] styleMetaTags = definition.getMetaTagsByName(IMetaAttributeConstants.ATTRIBUTE_STYLE);
+            for (IMetaTag styleMetaTag : styleMetaTags) {
+                String styleName = styleMetaTag.getAttributeValue(IMetaAttributeConstants.NAME_STYLE_NAME);
+                if (styleName == null || styleName.length() == 0) {
+                    // vscode expects all items to have a name
+                    continue;
+                }
+                if (styleNames.contains(styleName)) {
+                    // avoid duplicates!
+                    continue;
+                }
+                styleNames.add(styleName);
+                IDefinition styleDefinition = project.resolveSpecifier(classDefinition, styleName);
+                if (styleDefinition == null) {
+                    continue;
+                }
+                boolean foundExisting = false;
+                for (CompletionItem item : items) {
+                    if (item.getLabel().equals(styleName)) {
+                        // we want to avoid adding a duplicate item with the same
+                        // name. in flex, it's possible for a component to have
+                        // a property and a style with the same name.
+                        // if there's a conflict, the compiler will know how to handle it.
+                        foundExisting = true;
+                        break;
+                    }
+                }
+                if (foundExisting) {
+                    break;
+                }
+
+                CompletionItem item = CompletionItemUtils.createDefinitionItem(styleDefinition, project);
+                item.setInsertText("\"" + styleName + "\"");
                 items.add(item);
             }
             definition = classDefinition.resolveBaseClass(project);
