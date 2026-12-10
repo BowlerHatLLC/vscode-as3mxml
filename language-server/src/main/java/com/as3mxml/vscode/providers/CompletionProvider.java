@@ -485,19 +485,41 @@ public class CompletionProvider {
             IFunctionCallNode functionCallNode = (IFunctionCallNode) parentNode;
             if (!functionCallNode.isNewExpression()) {
                 IDefinition funcDef = functionCallNode.resolveCalledExpression(project);
-                if (funcDef != null && "setStyle".equals(funcDef.getBaseName())) {
-                    int index = ASTUtils.getFunctionCallNodeArgumentIndex(functionCallNode, offsetNode, fileText,
-                            currentOffset);
-                    if (index == 0) {
-                        IExpressionNode funcCallNameNode = functionCallNode.getNameNode();
-                        if (funcCallNameNode instanceof IMemberAccessExpressionNode) {
-                            IMemberAccessExpressionNode funcCallMemberAccess = (IMemberAccessExpressionNode) funcCallNameNode;
-                            IExpressionNode leftOperandNode = funcCallMemberAccess.getLeftOperandNode();
-                            ITypeDefinition typeDef = leftOperandNode.resolveType(project);
-                            if (typeDef != null) {
-                                TypeScope typeScope = (TypeScope) typeDef.getContainedScope();
-                                addStyleMetadataToAutoComplete(typeScope, project, result);
-                                return result;
+                if (funcDef != null) {
+                    String functionName = funcDef.getBaseName();
+                    if ("setStyle".equals(functionName)) {
+                        int index = ASTUtils.getFunctionCallNodeArgumentIndex(functionCallNode, offsetNode, fileText,
+                                currentOffset);
+                        if (index == 0) {
+                            IExpressionNode funcCallNameNode = functionCallNode.getNameNode();
+                            if (funcCallNameNode instanceof IMemberAccessExpressionNode) {
+                                IMemberAccessExpressionNode funcCallMemberAccess = (IMemberAccessExpressionNode) funcCallNameNode;
+                                IExpressionNode leftOperandNode = funcCallMemberAccess.getLeftOperandNode();
+                                ITypeDefinition typeDef = leftOperandNode.resolveType(project);
+                                if (typeDef != null) {
+                                    TypeScope typeScope = (TypeScope) typeDef.getContainedScope();
+                                    addStyleMetadataToAutoComplete(typeScope, project, result);
+                                    return result;
+                                }
+                            }
+                        }
+                    } else if ("addEventListener".equals(functionName)
+                            || "removeEventListener".equals(functionName)
+                            || "hasEventListener".equals(functionName)
+                            || "willTrigger".equals(functionName)) {
+                        int index = ASTUtils.getFunctionCallNodeArgumentIndex(functionCallNode, offsetNode, fileText,
+                                currentOffset);
+                        if (index == 0) {
+                            IExpressionNode funcCallNameNode = functionCallNode.getNameNode();
+                            if (funcCallNameNode instanceof IMemberAccessExpressionNode) {
+                                IMemberAccessExpressionNode funcCallMemberAccess = (IMemberAccessExpressionNode) funcCallNameNode;
+                                IExpressionNode leftOperandNode = funcCallMemberAccess.getLeftOperandNode();
+                                ITypeDefinition typeDef = leftOperandNode.resolveType(project);
+                                if (typeDef != null) {
+                                    TypeScope typeScope = (TypeScope) typeDef.getContainedScope();
+                                    addEventToListenerAutoComplete(typeScope, project, result);
+                                    return result;
+                                }
                             }
                         }
                     }
@@ -2395,6 +2417,50 @@ public class CompletionProvider {
                     }
                     item.setInsertText(insertTextBuilder.toString());
                 }
+                items.add(item);
+            }
+            definition = classDefinition.resolveBaseClass(project);
+        }
+    }
+
+    private void addEventToListenerAutoComplete(TypeScope typeScope, ILspProject project,
+            CompletionList result) {
+        Set<String> eventNames = new HashSet<>();
+        IDefinition definition = typeScope.getDefinition();
+        List<CompletionItem> items = result.getItems();
+        while (definition instanceof IClassDefinition) {
+            IClassDefinition classDefinition = (IClassDefinition) definition;
+            IMetaTag[] eventMetaTags = definition.getMetaTagsByName(IMetaAttributeConstants.ATTRIBUTE_EVENT);
+            for (IMetaTag eventMetaTag : eventMetaTags) {
+                String eventName = eventMetaTag.getAttributeValue(IMetaAttributeConstants.NAME_EVENT_NAME);
+                if (eventName == null || eventName.length() == 0) {
+                    // vscode expects all items to have a name
+                    continue;
+                }
+                if (eventNames.contains(eventName)) {
+                    // avoid duplicates!
+                    continue;
+                }
+                eventNames.add(eventName);
+                IDefinition eventDefinition = project.resolveSpecifier(classDefinition, eventName);
+                if (eventDefinition == null) {
+                    continue;
+                }
+                boolean foundExisting = false;
+                for (CompletionItem item : items) {
+                    if (item.getLabel().equals(eventName)) {
+                        // we want to avoid adding a duplicate item with the same name
+                        foundExisting = true;
+                        break;
+                    }
+                }
+                if (foundExisting) {
+                    break;
+                }
+
+                // TODO: insert constant instead
+                CompletionItem item = CompletionItemUtils.createDefinitionItem(eventDefinition, project);
+                item.setInsertText("\"" + eventName + "\"");
                 items.add(item);
             }
             definition = classDefinition.resolveBaseClass(project);
