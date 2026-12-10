@@ -751,9 +751,11 @@ public class ASTUtils {
         }
         IExpressionNode[] argumentNodes = functionCallNode.getArgumentNodes();
         int lastIndex = argumentNodes.length - 1;
+        int previousStart = -1;
         for (int i = lastIndex; i >= 0; i--) {
             IExpressionNode argumentNode = argumentNodes[i];
-            if (offset >= argumentNode.getAbsoluteStart()) {
+            int argStart = argumentNode.getAbsoluteStart();
+            if (offset >= argStart) {
                 if (offset > argumentNode.getAbsoluteEnd()) {
                     int nextCommaIndex = fileText.indexOf(',', argumentNode.getAbsoluteEnd());
                     if (offset > nextCommaIndex && i < lastIndex) {
@@ -762,6 +764,11 @@ public class ASTUtils {
                 }
                 return i;
             }
+            previousStart = argStart;
+        }
+        if (offset < previousStart &&
+                offset > functionCallNode.getArgumentsNode().getAbsoluteStart()) {
+            return 0;
         }
         return -1;
     }
