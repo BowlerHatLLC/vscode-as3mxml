@@ -482,51 +482,59 @@ public class CompletionProvider {
             }
         }
 
-        if (parentNode instanceof IFunctionCallNode) {
-            IFunctionCallNode functionCallNode = (IFunctionCallNode) parentNode;
-            if (!functionCallNode.isNewExpression()) {
-                IDefinition funcDef = functionCallNode.resolveCalledExpression(project);
-                if (funcDef != null) {
-                    String functionName = funcDef.getBaseName();
-                    if ("setStyle".equals(functionName)) {
-                        int index = ASTUtils.getFunctionCallNodeArgumentIndex(functionCallNode, offsetNode, fileText,
-                                currentOffset);
-                        if (index == 0) {
-                            IExpressionNode funcCallNameNode = functionCallNode.getNameNode();
-                            if (funcCallNameNode instanceof IMemberAccessExpressionNode) {
-                                IMemberAccessExpressionNode funcCallMemberAccess = (IMemberAccessExpressionNode) funcCallNameNode;
-                                IExpressionNode leftOperandNode = funcCallMemberAccess.getLeftOperandNode();
-                                ITypeDefinition typeDef = leftOperandNode.resolveType(project);
-                                if (typeDef != null) {
-                                    TypeScope typeScope = (TypeScope) typeDef.getContainedScope();
-                                    addStyleMetadataToAutoComplete(typeScope, project, result);
-                                    return result;
-                                }
+        IFunctionCallNode funcCallNodeForArgs = null;
+        if (parentNode instanceof IContainerNode) {
+            IContainerNode containerNode = (IContainerNode) parentNode;
+            IASNode gpNode = containerNode.getParent();
+            if (gpNode instanceof IFunctionCallNode) {
+                IFunctionCallNode gpFuncNode = (IFunctionCallNode) gpNode;
+                if (containerNode.equals(gpFuncNode.getArgumentsNode())) {
+                    // in the arguments node
+                    funcCallNodeForArgs = gpFuncNode;
+                }
+            }
+        } else if (parentNode instanceof IFunctionCallNode) {
+            funcCallNodeForArgs = (IFunctionCallNode) parentNode;
+        }
+        if (funcCallNodeForArgs != null && !funcCallNodeForArgs.isNewExpression()) {
+            IDefinition funcDef = funcCallNodeForArgs.resolveCalledExpression(project);
+            if (funcDef != null) {
+                String functionName = funcDef.getBaseName();
+                if ("setStyle".equals(functionName)) {
+                    int index = ASTUtils.getFunctionCallNodeArgumentIndex(funcCallNodeForArgs, offsetNode, fileText,
+                            currentOffset);
+                    if (index == 0) {
+                        IExpressionNode funcCallNameNode = funcCallNodeForArgs.getNameNode();
+                        if (funcCallNameNode instanceof IMemberAccessExpressionNode) {
+                            IMemberAccessExpressionNode funcCallMemberAccess = (IMemberAccessExpressionNode) funcCallNameNode;
+                            IExpressionNode leftOperandNode = funcCallMemberAccess.getLeftOperandNode();
+                            ITypeDefinition typeDef = leftOperandNode.resolveType(project);
+                            if (typeDef != null) {
+                                TypeScope typeScope = (TypeScope) typeDef.getContainedScope();
+                                addStyleNameToSetStyleAutoComplete(typeScope, project, result);
                             }
                         }
-                    } else if ("addEventListener".equals(functionName)
-                            || "removeEventListener".equals(functionName)
-                            || "hasEventListener".equals(functionName)
-                            || "willTrigger".equals(functionName)) {
-                        int index = ASTUtils.getFunctionCallNodeArgumentIndex(functionCallNode, offsetNode, fileText,
-                                currentOffset);
-                        if (index == 0) {
-                            IExpressionNode funcCallNameNode = functionCallNode.getNameNode();
-                            if (funcCallNameNode instanceof IMemberAccessExpressionNode) {
-                                IMemberAccessExpressionNode funcCallMemberAccess = (IMemberAccessExpressionNode) funcCallNameNode;
-                                IExpressionNode leftOperandNode = funcCallMemberAccess.getLeftOperandNode();
-                                ITypeDefinition typeDef = leftOperandNode.resolveType(project);
-                                if (typeDef != null) {
-                                    TypeScope typeScope = (TypeScope) typeDef.getContainedScope();
-                                    addEventToListenerAutoComplete(typeScope, offsetNode, addImportData, project,
-                                            result);
-                                    return result;
-                                }
+                    }
+                } else if ("addEventListener".equals(functionName)
+                        || "removeEventListener".equals(functionName)
+                        || "hasEventListener".equals(functionName)
+                        || "willTrigger".equals(functionName)) {
+                    int index = ASTUtils.getFunctionCallNodeArgumentIndex(funcCallNodeForArgs, offsetNode, fileText,
+                            currentOffset);
+                    if (index == 0) {
+                        IExpressionNode funcCallNameNode = funcCallNodeForArgs.getNameNode();
+                        if (funcCallNameNode instanceof IMemberAccessExpressionNode) {
+                            IMemberAccessExpressionNode funcCallMemberAccess = (IMemberAccessExpressionNode) funcCallNameNode;
+                            IExpressionNode leftOperandNode = funcCallMemberAccess.getLeftOperandNode();
+                            ITypeDefinition typeDef = leftOperandNode.resolveType(project);
+                            if (typeDef != null) {
+                                TypeScope typeScope = (TypeScope) typeDef.getContainedScope();
+                                addEventToListenerAutoComplete(typeScope, offsetNode, addImportData, project,
+                                        result);
                             }
                         }
                     }
                 }
-
             }
         }
         // new keyword types
@@ -2500,13 +2508,14 @@ public class CompletionProvider {
                         item.setAdditionalTextEdits(Collections.singletonList(textEdit));
                     }
                 }
+                item.setSortText(String.join("", Collections.nCopies(10, "0")) + eventName);
                 items.add(item);
             }
             definition = classDefinition.resolveBaseClass(project);
         }
     }
 
-    private void addStyleMetadataToAutoComplete(TypeScope typeScope, ILspProject project,
+    private void addStyleNameToSetStyleAutoComplete(TypeScope typeScope, ILspProject project,
             CompletionList result) {
         Set<String> styleNames = new HashSet<>();
         IDefinition definition = typeScope.getDefinition();
@@ -2546,6 +2555,7 @@ public class CompletionProvider {
 
                 CompletionItem item = CompletionItemUtils.createDefinitionItem(styleDefinition, project);
                 item.setInsertText("\"" + styleName + "\"");
+                item.setSortText(String.join("", Collections.nCopies(10, "0")) + styleName);
                 items.add(item);
             }
             definition = classDefinition.resolveBaseClass(project);
