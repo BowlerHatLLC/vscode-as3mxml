@@ -45,6 +45,7 @@ import org.apache.royale.compiler.css.ICSSDocument;
 import org.apache.royale.compiler.definitions.IAccessorDefinition;
 import org.apache.royale.compiler.definitions.IAppliedVectorDefinition;
 import org.apache.royale.compiler.definitions.IClassDefinition;
+import org.apache.royale.compiler.definitions.IConstantDefinition;
 import org.apache.royale.compiler.definitions.IClassDefinition.IClassIterator;
 import org.apache.royale.compiler.definitions.IDefinition;
 import org.apache.royale.compiler.definitions.IEventDefinition;
@@ -517,7 +518,8 @@ public class CompletionProvider {
                                 ITypeDefinition typeDef = leftOperandNode.resolveType(project);
                                 if (typeDef != null) {
                                     TypeScope typeScope = (TypeScope) typeDef.getContainedScope();
-                                    addEventToListenerAutoComplete(typeScope, project, result);
+                                    addEventToListenerAutoComplete(typeScope, offsetNode, addImportData, project,
+                                            result);
                                     return result;
                                 }
                             }
@@ -2423,8 +2425,8 @@ public class CompletionProvider {
         }
     }
 
-    private void addEventToListenerAutoComplete(TypeScope typeScope, ILspProject project,
-            CompletionList result) {
+    private void addEventToListenerAutoComplete(TypeScope typeScope, IASNode offsetNode,
+            AddImportData addImportData, ILspProject project, CompletionList result) {
         Set<String> eventNames = new HashSet<>();
         IDefinition definition = typeScope.getDefinition();
         List<CompletionItem> items = result.getItems();
@@ -2458,9 +2460,46 @@ public class CompletionProvider {
                     break;
                 }
 
-                // TODO: insert constant instead
+                String constantShortName = null;
+                String constantLongName = null;
+                IClassDefinition eventClassDefinition = null;
+                String eventType = eventMetaTag.getAttributeValue(IMetaAttributeConstants.NAME_EVENT_TYPE);
+                if (eventType != null) {
+                    IDefinition eventTypeDef = project.resolveQNameToDefinition(eventType);
+                    String eventConstantToFind = eventName
+                            .replaceAll("([A-Z])(?=[A-Z])", "$1_")
+                            .replaceAll("([a-z])([A-Z])", "$1_$2")
+                            .toUpperCase();
+                    if (eventTypeDef instanceof IClassDefinition) {
+                        eventClassDefinition = (IClassDefinition) eventTypeDef;
+                        TypeScope eventClassTypeScope = (TypeScope) eventClassDefinition.getContainedScope();
+                        for (IDefinition localDef : eventClassTypeScope.getAllLocalDefinitions()) {
+                            if (localDef instanceof IConstantDefinition && localDef.isStatic()) {
+                                if (eventConstantToFind.equals(localDef.getBaseName())) {
+                                    constantLongName = eventClassDefinition.getQualifiedName() + "."
+                                            + eventConstantToFind;
+                                    constantShortName = eventClassDefinition.getBaseName() + "." + eventConstantToFind;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
                 CompletionItem item = CompletionItemUtils.createDefinitionItem(eventDefinition, project);
-                item.setInsertText("\"" + eventName + "\"");
+                if (constantLongName != null) {
+                    item.setLabel(constantShortName);
+                } else {
+                    // if no constant was found, insert the string
+                    item.setInsertText("\"" + eventName + "\"");
+                }
+                if (eventClassDefinition != null
+                        && ASTUtils.needsImport(offsetNode, eventClassDefinition.getQualifiedName())) {
+                    TextEdit textEdit = CodeActionsUtils.createTextEditForAddImport(eventClassDefinition,
+                            addImportData);
+                    if (textEdit != null) {
+                        item.setAdditionalTextEdits(Collections.singletonList(textEdit));
+                    }
+                }
                 items.add(item);
             }
             definition = classDefinition.resolveBaseClass(project);
