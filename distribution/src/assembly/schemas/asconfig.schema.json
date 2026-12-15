@@ -633,7 +633,7 @@
         },
         "inline-constants": {
           "type": "boolean",
-          "description": "(Apache Royale only) Determines of primitive (String, Boolean, Number, int, uint) constant values are inlined in the generated JavaScript. The default value is false."
+          "description": "(Apache Royale only) Determines if primitive (String, Boolean, Number, int, uint) constant values are inlined in the generated JavaScript. The default value is false."
         },
         "js-compiler-option": {
           "type": "array",
